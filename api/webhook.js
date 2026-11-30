@@ -1,3 +1,4 @@
+// trigger staging deploy
 // api/webhook.js (Vercel - CommonJS)
 // WhatsApp -> Node (cuestionarios por producto) -> (Lark create record al finalizar) -> Reply WhatsApp
 const { Redis } = require("@upstash/redis");
@@ -74,6 +75,8 @@ function logSaveLark({ from, msgId, sess }) {
     step_before_save: sess?.step || null,
     producto_interes_v2: sess?.data?.producto_interes_v2 || sess?.data?.producto_interes || null,
     qa_resumen: sess?.data?.qa_resumen || null,
+    origen_lead: sess?.data?.origen_lead || null,
+    codigo_origen: sess?.data?.codigo_origen || null,
     completed: true,
   }));
 }
@@ -91,6 +94,34 @@ async function markMessageSeenShared(msgId) {
 
 function norm(s) {
   return String(s || "").trim().toLowerCase();
+}
+
+// ====== Detección de origen del lead ======
+// El código interno NO se muestra al usuario.
+// Se identifica por el mensaje precargado de cada enlace wa.me.
+function detectarOrigenLead(text) {
+  const t = norm(text).replace(/\s+/g, " ");
+
+  const origenes = {
+    "hola, quiero información sobre sus equipos": {
+      origen: "Landing Page",
+      codigo: "LP01",
+    },
+    "hola, vi sus equipos en facebook y quiero información": {
+      origen: "Facebook",
+      codigo: "FB01",
+    },
+    "hola, vi sus equipos en instagram y quiero información": {
+      origen: "Instagram",
+      codigo: "IG01",
+    },
+    "hola, encontré sus equipos en google y quiero información": {
+      origen: "Google",
+      codigo: "GG01",
+    },
+  };
+
+  return origenes[t] || null;
 }
 
 function parseMenuChoice(text, min, max) {
@@ -159,10 +190,24 @@ async function deleteSession(wa) {
 }
 
 async function startSession(wa) {
+  // Conserva el origen si la sesión se reinicia por "menu" o por intentos inválidos.
+  // Si no existe sesión previa, inicia sin origen y se asigna con el primer mensaje.
+  let previousData = {};
+  try {
+    const previous = await loadSession(wa);
+    if (previous?.data) previousData = previous.data;
+  } catch (e) {
+    console.log("[SOURCE_PRESERVE_SKIP]", e?.message || e);
+  }
+
+  const preservedSource = {};
+  if (previousData.origen_lead) preservedSource.origen_lead = previousData.origen_lead;
+  if (previousData.codigo_origen) preservedSource.codigo_origen = previousData.codigo_origen;
+
   const sess = {
     flowVersion: FLOW_VERSION,
     step: "PRODUCTO",
-    data: {},
+    data: preservedSource,
     tries: {},
     handoffHuman: false,
     updatedAt: Date.now(),
@@ -729,6 +774,23 @@ return send(200, "OK");
       let sess = await getSession(from);
       if (!sess) {
         sess = await startSession(from);
+
+        // El primer mensaje define el origen.
+        // Si no coincide con un enlace etiquetado, se considera contacto directo.
+        const source = detectarOrigenLead(text) || {
+          origen: "Directo",
+          codigo: "DIRECTO",
+        };
+        sess.data.origen_lead = source.origen;
+        sess.data.codigo_origen = source.codigo;
+        await saveSession(from, sess);
+
+        console.log("[LEAD_SOURCE]", JSON.stringify({
+          from,
+          origen: sess.data.origen_lead,
+          codigo: sess.data.codigo_origen,
+        }));
+
         console.log("[SESSION_START]", JSON.stringify({
           from,
           flowVersion: sess.flowVersion,
@@ -2050,6 +2112,8 @@ return send(200, "OK");
             motivo_atencion: d.motivo_atencion || "",
             ultimo_mensaje_cliente: d.ultimo_mensaje_cliente || "",
             whatsapp_link: `https://wa.me/${from}`,
+            origen_lead: d.origen_lead || "Directo",
+            codigo_origen: d.codigo_origen || "DIRECTO",
 
             // limpiadora
             limp_que_limpia: d.limp_que_limpia || "",
@@ -2339,6 +2403,8 @@ async function larkCreateLead({
   motivo_atencion,
   ultimo_mensaje_cliente,
   whatsapp_link,
+  origen_lead,
+  codigo_origen,
 
   // limpiadora
   limp_que_limpia,
@@ -2415,6 +2481,10 @@ async function larkCreateLead({
     motivo_atencion,
     ultimo_mensaje_cliente,
     whatsapp_link,
+
+    // tracking de origen (nombres EXACTOS de las columnas en Lark)
+    "Origen Lead": origen_lead || "Directo",
+    "Codigo Origen": codigo_origen || "DIRECTO",
 
     // limpiadora
     limp_que_limpia,
