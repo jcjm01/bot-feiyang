@@ -92,6 +92,39 @@ function norm(s) {
   return String(s || "").trim().toLowerCase();
 }
 
+// ====== Origen del lead ======
+// Los codigos son internos. El usuario solo ve un mensaje natural en WhatsApp.
+// Devuelve null si el mensaje no corresponde a uno de los enlaces de marketing.
+function detectarOrigenLead(text) {
+  const t = String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?]+$/g, "");
+
+  const origenes = {
+    "hola, quiero informacion sobre sus equipos": {
+      origen: "Landing Page",
+      codigo: "LP01",
+    },
+    "hola, vi sus equipos en facebook y quiero informacion": {
+      origen: "Facebook",
+      codigo: "FB01",
+    },
+    "hola, vi sus equipos en instagram y quiero informacion": {
+      origen: "Instagram",
+      codigo: "IG01",
+    },
+    "hola, encontre sus equipos en google y quiero informacion": {
+      origen: "Google",
+      codigo: "GG01",
+    },
+  };
+
+  return origenes[t] || null;
+}
+
 function parseMenuChoice(text, min, max) {
   const t = String(text || "").trim();
   if (!/^\d+$/.test(t)) return null;
@@ -158,6 +191,12 @@ async function deleteSession(wa) {
 }
 
 async function startSession(wa) {
+  // Conservamos el origen si la misma conversacion se reinicia por "menu"
+  // o por un maximo de intentos.
+  const prev = await loadSession(wa);
+  const prevOrigen = prev?.data?.origen_lead || "";
+  const prevCodigo = prev?.data?.codigo_origen || "";
+
   const sess = {
     flowVersion: FLOW_VERSION,
     step: "PRODUCTO",
@@ -166,6 +205,10 @@ async function startSession(wa) {
     handoffHuman: false,
     updatedAt: Date.now(),
   };
+
+  if (prevOrigen) sess.data.origen_lead = prevOrigen;
+  if (prevCodigo) sess.data.codigo_origen = prevCodigo;
+
   await saveSession(wa, sess);
   return sess;
 }
@@ -715,6 +758,29 @@ const text = msg?.text?.body || "";
       const waUrl = `https://graph.facebook.com/v22.0/${phoneNumberId}/messages`;
       const t = norm(text);
 
+      // ===== Entrada desde enlaces/botones de marketing =====
+      // Si reconocemos uno de los mensajes precargados, iniciamos una sesion limpia
+      // y guardamos el origen antes de mostrar el menu principal.
+      const origenDetectado = detectarOrigenLead(text);
+      if (origenDetectado) {
+        const sess = await startSession(from);
+
+        sess.data.origen_lead = origenDetectado.origen;
+        sess.data.codigo_origen = origenDetectado.codigo;
+
+        await saveSession(from, sess);
+
+        console.log("[LEAD_SOURCE]", JSON.stringify({
+          from,
+          origen: origenDetectado.origen,
+          codigo: origenDetectado.codigo,
+          textoInicial: String(text || ""),
+        }));
+
+        await sendWhatsAppText(waUrl, waToken, from, msgProducto());
+        return send(200, "OK");
+      }
+
       // reiniciar/menu
       if (t === "menu" || t === "reiniciar" || t === "reset" || t === "inicio") {
         const sess = await startSession(from);
@@ -728,6 +794,19 @@ return send(200, "OK");
       let sess = await getSession(from);
       if (!sess) {
         sess = await startSession(from);
+
+        // Si no entro por un enlace identificado, lo registramos como contacto directo.
+        sess.data.origen_lead = "Directo";
+        sess.data.codigo_origen = "DIRECTO";
+        await saveSession(from, sess);
+
+        console.log("[LEAD_SOURCE]", JSON.stringify({
+          from,
+          origen: "Directo",
+          codigo: "DIRECTO",
+          textoInicial: String(text || ""),
+        }));
+
         console.log("[SESSION_START]", JSON.stringify({
           from,
           flowVersion: sess.flowVersion,
@@ -2049,6 +2128,8 @@ return send(200, "OK");
             motivo_atencion: d.motivo_atencion || "",
             ultimo_mensaje_cliente: d.ultimo_mensaje_cliente || "",
             whatsapp_link: `https://wa.me/${from}`,
+            origen_lead: d.origen_lead || "Directo",
+            codigo_origen: d.codigo_origen || "DIRECTO",
 
             // limpiadora
             limp_que_limpia: d.limp_que_limpia || "",
@@ -2309,6 +2390,8 @@ async function larkCreateLead({
   motivo_atencion,
   ultimo_mensaje_cliente,
   whatsapp_link,
+  origen_lead,
+  codigo_origen,
 
   // limpiadora
   limp_que_limpia,
@@ -2385,6 +2468,10 @@ async function larkCreateLead({
     motivo_atencion,
     ultimo_mensaje_cliente,
     whatsapp_link,
+
+    // tracking de origen (nombres exactos de las columnas en Lark)
+    "Origen Lead": origen_lead || "Directo",
+    "Codigo Origen": codigo_origen || "DIRECTO",
 
     // limpiadora
     limp_que_limpia,
