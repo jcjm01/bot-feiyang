@@ -118,12 +118,12 @@ function detectarOrigenLead(text) {
 
     "hola, quiero informacion sobre feiyang maquinaria": {
       origen: "Sitio principal",
-     codigo: "WEB",
+     codigo: "BOTON-FLOTANTE",
     },
 
    "hola, quiero recibir asesoria sobre sus equipos laser": {
      origen: "Sitio principal",
-     codigo: "WEB-CHAT",
+     codigo: "BOTON-CHAT DE WHATSaPP",
     },
 
     
