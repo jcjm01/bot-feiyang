@@ -116,19 +116,17 @@ function detectarOrigenLead(text) {
       codigo: "LP-HERO",
     },
 
-    // Origenes anteriores
-    "hola, vi sus equipos en facebook y quiero informacion": {
-      origen: "Facebook",
-      codigo: "FB01",
+    "hola, quiero informacion sobre feiyang maquinaria": {
+      origen: "Sitio principal",
+     codigo: "WEB",
     },
-    "hola, vi sus equipos en instagram y quiero informacion": {
-      origen: "Instagram",
-      codigo: "IG01",
+
+   "hola, quiero recibir asesoria sobre sus equipos laser": {
+     origen: "Sitio principal",
+     codigo: "WEB-CHAT",
     },
-    "hola, encontre sus equipos en google y quiero informacion": {
-      origen: "Google",
-      codigo: "GG01",
-    },
+
+    
   };
 
   return origenes[t] || null;
