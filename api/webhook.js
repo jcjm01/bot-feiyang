@@ -123,7 +123,7 @@ function detectarOrigenLead(text) {
 
    "hola, quiero recibir asesoria sobre sus equipos laser": {
      origen: "Sitio principal",
-     codigo: "BOTON-CHAT DE WHATSaPP",
+     codigo: "BOTON-CHAT-WHATSAPP",
     },
 
     
