@@ -104,10 +104,19 @@ function detectarOrigenLead(text) {
     .replace(/[.!?]+$/g, "");
 
   const origenes = {
-    "hola, quiero informacion sobre sus equipos": {
-      origen: "Landing Page",
-      codigo: "LP01",
+    // Landing limpieza laser - boton WhatsApp superior
+    "hola, quiero informacion sobre sus limpiadoras laser": {
+      origen: "Landing limpieza láser",
+      codigo: "LP-HEADER",
     },
+
+    // Landing limpieza laser - boton Cotizar por WhatsApp
+    "hola, quiero cotizar una limpiadora laser": {
+      origen: "Landing limpieza láser",
+      codigo: "LP-HERO",
+    },
+
+    // Origenes anteriores
     "hola, vi sus equipos en facebook y quiero informacion": {
       origen: "Facebook",
       codigo: "FB01",
